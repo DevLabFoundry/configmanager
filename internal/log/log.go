@@ -10,6 +10,8 @@ type ILogger interface {
 	Debug(msg string, args ...any)
 	Info(msg string, args ...any)
 	Error(msg string, args ...any)
+	Output() io.Writer
+	Level() string
 }
 
 type Opts func(*Logger)
@@ -18,12 +20,14 @@ type Logger struct {
 	// ILogger
 	leveler *slog.LevelVar
 	w       *slog.Logger
+	output  io.Writer
 }
 
 func New(w io.Writer, opts ...Opts) *Logger {
 	leveler := &slog.LevelVar{}
 	leveler.Set(slog.LevelError)
 	l := &Logger{
+		output:  w,
 		leveler: leveler,
 		w:       slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: leveler})),
 	}
@@ -63,4 +67,12 @@ func (l *Logger) Error(msg string, args ...any) {
 }
 func (l *Logger) Info(msg string, args ...any) {
 	l.w.Info(msg, args...)
+}
+
+func (l *Logger) Output() io.Writer {
+	return l.output
+}
+
+func (l *Logger) Level() string {
+	return l.leveler.String()
 }

@@ -157,16 +157,16 @@ func Test_Parse_should_pass_with_metadata_end_tag(t *testing.T) {
 	}{
 		"without keysPath": {
 			`AWSSECRETS:///foo[version=1.2.3]`,
-			`version=1.2.3`,
+			`{"version":"1.2.3"}`,
 		},
 		"without keysPath in the middle of content": {
 			`AWSSECRETS:///foo[version=1.2.3]
-`,
-			`version=1.2.3`,
+		`,
+			`{"version":"1.2.3"}`,
 		},
 		"with keysPath": {
-			`AWSSECRETS:///foo|path.one[version=1.2.3]`,
-			`version=1.2.3`,
+			`AWSSECRETS:///foo|path.one[version=1.2.3,role=arn::::/foo/bar*]`,
+			`{"role":"arn::::/foo/bar*","version":"1.2.3"}`,
 		},
 	}
 	for name, tt := range ttests {
@@ -179,9 +179,11 @@ func Test_Parse_should_pass_with_metadata_end_tag(t *testing.T) {
 			if len(errs) > 0 {
 				t.Fatalf("unexpected number of errors\n got: %v, wanted: 0", errs)
 			}
-			for _, prsd := range parsed {
-				prsd.ParsedToken.LookupKeys()
-
+			// for _, prsd := range parsed {
+			// 	prsd.ParsedToken.LookupKeys()
+			// }
+			if parsed[0].ParsedToken.Metadata() != tt.metdataStr {
+				t.Errorf("unexpected metadata\n got: %v, wanted: %v", parsed[0].ParsedToken.Metadata(), tt.metdataStr)
 			}
 		})
 	}
@@ -229,7 +231,7 @@ func Test_Parse_should_pass_with_metadata_end_tag(t *testing.T) {
 // 	}
 // }
 
-func Test_Parse_Path_Keys_WithParsedMetadat(t *testing.T) {
+func Test_Parse_Path_Keys_WithParsedMetadata(t *testing.T) {
 	type version struct {
 		Version string
 	}

@@ -1,8 +1,10 @@
 package parser
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"os"
 
@@ -199,7 +201,7 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 func (p *Parser) buildKeyPathSeparator(configManagerToken *config.ParsedTokenConfig) error {
 	// advance to next token i.e. post the path separator
 	p.nextToken()
-	keyPath := ""
+	keyPath := strings.Builder{}
 	if p.peekTokenIs(token.EOF) {
 		// if the next token EOF we set the path as current token and exit
 		// otherwise we would never hit the below loop
@@ -209,7 +211,7 @@ func (p *Parser) buildKeyPathSeparator(configManagerToken *config.ParsedTokenCon
 	for !p.peekTokenIs(token.EOF) {
 		if p.peekTokenIs(token.BEGIN_META_CONFIGMANAGER_TOKEN) {
 			// add current token to the keysPath and move onto the metadata
-			keyPath += p.currentToken.Literal
+			keyPath.WriteString(p.currentToken.Literal)
 			p.nextToken()
 			if err := p.buildMetadata(configManagerToken); err != nil {
 				return err
@@ -218,47 +220,76 @@ func (p *Parser) buildKeyPathSeparator(configManagerToken *config.ParsedTokenCon
 		}
 		// touching another token or end of token
 		if p.peekTokenIs(token.BEGIN_CONFIGMANAGER_TOKEN) || p.peekTokenIsEnd() {
-			keyPath += p.currentToken.Literal
+			keyPath.WriteString(p.currentToken.Literal)
 			break
 		}
-		keyPath += p.currentToken.Literal
+		keyPath.WriteString(p.currentToken.Literal)
 		p.nextToken()
 		if p.peekTokenIs(token.EOF) {
 			// check if the next token is EOF once advanced
 			// if it is we want to consume current token else it will be skipped
-			keyPath += p.currentToken.Literal
+			keyPath.WriteString(p.currentToken.Literal)
 			break
 		}
 	}
-	configManagerToken.WithKeyPath(keyPath)
+	configManagerToken.WithKeyPath(keyPath.String())
 	return nil
 }
 
 var ErrMetadataEmpty = errors.New("emtpy metadata")
 
 // buildMetadata adds metadata to the ParsedTokenConfig
+//
+// the providers expect the metadata to be a JSON like string
+// we build it from key=value pairs
 func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) error {
-	metadata := ""
+	metadata := strings.Builder{}
 	found := false
 	if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
 		return fmt.Errorf("%w, metadata brackets must include at least one set of key=value pairs", ErrMetadataEmpty)
 	}
 	p.nextToken()
 	for !p.peekTokenIs(token.EOF) {
-		if p.peekTokenIsEnd() {
-			// next token is an end of token but no closing `]` found
-			return fmt.Errorf("%w, metadata (%s) string has no closing", ErrNoEndTagFound, metadata)
-		}
+		// if p.peekTokenIsEnd() {
+		// 	// next token is an end of token but no closing `]` found
+		// 	return fmt.Errorf("%w, metadata (%s) string has no closing", ErrNoEndTagFound, metadata)
+		// }
 		if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
-			metadata += p.currentToken.Literal
+			metadata.WriteString(p.currentToken.Literal)
 			found = true
 			p.nextToken()
 			break
 		}
-		metadata += p.currentToken.Literal
+		metadata.WriteString(p.currentToken.Literal)
 		p.nextToken()
 	}
-	configManagerToken.WithMetadata(metadata)
+	if metadata.Len() == 0 {
+		return fmt.Errorf("%w, metadata brackets must include at least one set of key=value pairs", ErrMetadataEmpty)
+	}
+
+	// metadata pairs are expected to be in the form key=value, separated by commas
+	mp := strings.SplitSeq(metadata.String(), `,`)
+	// metadata object to hold key-value pairs
+	mo := map[string]any{}
+
+	for pair := range mp {
+
+		if !strings.Contains(pair, "=") {
+			return fmt.Errorf("%w, metadata pair '%s' is not in key=value format", ErrMetadataEmpty, pair)
+		}
+		parts := strings.SplitN(pair, "=", 2)
+		if len(parts) != 2 {
+			return fmt.Errorf("%w, metadata pair '%s' is not in key=value format", ErrMetadataEmpty, pair)
+		}
+		mo[parts[0]] = parts[1]
+	}
+
+	b, err := json.Marshal(mo)
+	if err != nil {
+		return fmt.Errorf("%w, unable to marshal metadata to JSON", ErrMetadataEmpty)
+	}
+
+	configManagerToken.WithMetadata(string(b))
 
 	if !found {
 		// hit the end of file and no end tag found
@@ -266,3 +297,67 @@ func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) err
 	}
 	return nil
 }
+
+// // buildMetadata adds metadata to the ParsedTokenConfig
+// //
+// // the providers expect the metadata to be a JSON like string
+// // we build it from key=value pairs
+// func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) error {
+// 	metadata := []string{}
+// 	// metadata.WriteString(`{`)
+// 	// metadata.WriteString(`"`)
+
+// 	found := false
+// 	if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
+// 		return fmt.Errorf("%w, metadata brackets must include at least one set of key=value pairs", ErrMetadataEmpty)
+// 	}
+// 	p.nextToken()
+
+// 	// key, val := strings.Builder{}, strings.Builder{}
+
+// 	for !p.peekTokenIs(token.EOF) {
+// 		if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
+// 			val.WriteString(p.currentToken.Literal)
+// 			metadata = append(metadata, val.String())
+// 			found = true
+// 			// read next token for downstream parsing
+// 			p.nextToken()
+// 			break
+// 		}
+// 		if p.currentToken.Type == token.EQUALS {
+// 			p.nextToken()
+// 			continue
+// 		}
+// 		if p.currentToken.Type == token.COMMA {
+// 			p.nextToken()
+// 			continue
+// 		}
+// 		metadata = append(metadata, p.currentToken.Literal)
+// 		p.nextToken()
+// 	}
+
+// 	// metadata.WriteString("}")
+// 	if len(metadata)%2 != 0 {
+// 		return fmt.Errorf("%w, metadata string has an odd number of elements", ErrMetadataEmpty)
+// 	}
+
+// 	mo := map[string]any{}
+
+// 	for i := 0; i < len(metadata); i += 2 {
+// 		mo[metadata[i]] = metadata[i+1]
+// 	}
+
+// 	b, err := json.Marshal(mo)
+// 	if err != nil {
+// 		return fmt.Errorf("%w, unable to marshal metadata to JSON", ErrMetadataEmpty)
+// 	}
+
+// 	configManagerToken.WithMetadata(string(b))
+
+// 	if !found {
+// 		// hit the end of file and no end tag found
+// 		return fmt.Errorf("%w, metadata string has no closing", ErrNoEndTagFound)
+// 	}
+
+// 	return nil
+// }
