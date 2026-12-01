@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -264,30 +263,6 @@ func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) err
 	}
 
 	configManagerToken.WithMetadata(metadata.String())
-
-	// metadata pairs are expected to be in the form key=value, separated by commas
-	mp := strings.SplitSeq(metadata.String(), `,`)
-	// metadata object to hold key-value pairs
-	mo := map[string]any{}
-
-	for pair := range mp {
-
-		if !strings.Contains(pair, "=") {
-			return fmt.Errorf("%w, metadata pair '%s' is not in key=value format", ErrMetadataEmpty, pair)
-		}
-		parts := strings.SplitN(pair, "=", 2)
-		if len(parts) != 2 {
-			return fmt.Errorf("%w, metadata pair '%s' is not in key=value format", ErrMetadataEmpty, pair)
-		}
-		mo[parts[0]] = parts[1]
-	}
-
-	b, err := json.Marshal(mo)
-	if err != nil {
-		return fmt.Errorf("%w, unable to marshal metadata to JSON", ErrMetadataEmpty)
-	}
-
-	configManagerToken.WithMetadataMap(b)
 
 	if !found {
 		// hit the end of file and no end tag found

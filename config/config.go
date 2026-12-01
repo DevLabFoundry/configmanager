@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 const (
@@ -46,7 +47,8 @@ const (
 )
 
 var (
-	ErrConfigValidation = errors.New("config validation failed")
+	ErrConfigValidation  = errors.New("config validation failed")
+	ErrMetadataParseFail = errors.New("failed to parse metadata")
 )
 
 // GenVarsConfig defines the input config object to be passed
@@ -193,24 +195,8 @@ func (ptc *ParsedTokenConfig) WithMetadata(md string) {
 	ptc.metadataStr = md
 }
 
-func (ptc *ParsedTokenConfig) WithMetadataMap(md []byte) {
-	ptc.metadataMapSlice = md
-}
-
 func (ptc *ParsedTokenConfig) WithSanitizedToken(v string) {
 	ptc.sanitizedToken = v
-}
-
-func (t *ParsedTokenConfig) ParseMetadata(metadataTyp any) error {
-	// empty map will be parsed as `{}` still resulting in a valid json
-	// and successful unmarshalling but default value pointer struct
-	if err := json.Unmarshal([]byte(t.metadataMapSlice), metadataTyp); err != nil {
-		// It would very hard to test this since
-		// we are forcing the key and value to be strings
-		// return non-filled pointer
-		return err
-	}
-	return nil
 }
 
 // StoreToken returns the sanitized token without:
@@ -255,8 +241,33 @@ func (t *ParsedTokenConfig) Metadata() string {
 	return t.metadataStr
 }
 
-func (t *ParsedTokenConfig) MetadataMap() []byte {
-	return t.metadataMapSlice
+func (t *ParsedTokenConfig) MetadataMap() ([]byte, error) {
+	if len(t.metadataStr) == 0 {
+		return []byte(`{}`), nil
+	}
+	// metadata pairs are expected to be in the form key=value, separated by commas
+	mp := strings.SplitSeq(t.metadataStr, `,`)
+	// metadata object to hold key-value pairs
+	mo := map[string]any{}
+
+	for pair := range mp {
+
+		if !strings.Contains(pair, "=") {
+			return nil, fmt.Errorf("%w, pair '%s' is not in key=value format", ErrMetadataParseFail, pair)
+		}
+		parts := strings.SplitN(pair, "=", 2)
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("%w, pair '%s' is not in key=value format", ErrMetadataParseFail, pair)
+		}
+		mo[parts[0]] = parts[1]
+	}
+
+	b, err := json.Marshal(mo)
+	if err != nil {
+		return nil, fmt.Errorf("%w, unable to marshal metadata to JSON like string", ErrMetadataParseFail)
+	}
+
+	return b, nil
 }
 
 func (t *ParsedTokenConfig) Prefix() ImplementationPrefix {

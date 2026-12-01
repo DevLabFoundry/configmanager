@@ -191,7 +191,11 @@ func Test_Parse_should_pass_with_metadata_end_tag(t *testing.T) {
 			if parsed[0].ParsedToken.Metadata() != tt.metdataStr {
 				t.Errorf("unexpected metadata\n got: %v, wanted: %v", parsed[0].ParsedToken.Metadata(), tt.metdataStr)
 			}
-			if bytes.Compare(parsed[0].ParsedToken.MetadataMap(), tt.metdataMapSlice) != 0 {
+			mm, err := parsed[0].ParsedToken.MetadataMap()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Compare(mm, tt.metdataMapSlice) != 0 {
 				t.Errorf("unexpected metadata\n got: %v, wanted: %v", parsed[0].ParsedToken.Metadata(), tt.metdataStr)
 			}
 		})
@@ -242,9 +246,14 @@ func Test_Parse_Path_Keys_WithParsedMetadata(t *testing.T) {
 				if p.ParsedToken.LookupKeys() != tt.wantKeyPath {
 					t.Errorf("got %s want %s", p.ParsedToken.LookupKeys(), tt.wantKeyPath)
 				}
-				if err := json.Unmarshal(p.ParsedToken.MetadataMap(), tt.typ); err != nil {
+				mm, err := p.ParsedToken.MetadataMap()
+				if err != nil {
 					t.Fatal(err)
 				}
+				if err := json.Unmarshal(mm, tt.typ); err != nil {
+					t.Fatal(err)
+				}
+
 				if tt.typ.Version != "1.2.3" {
 					t.Errorf("got %v wanted 1.2.3", tt.typ.Version)
 				}

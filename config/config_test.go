@@ -40,7 +40,6 @@ func Test_MarshalMetadata_with_label_struct_succeeds(t *testing.T) {
 				tkn, _ := config.NewParsedToken(config.AzTableStorePrefix, *config.NewConfig().WithTokenSeparator("://"))
 				tkn.WithKeyPath("d88")
 				tkn.WithMetadata("label=dev")
-				tkn.WithMetadataMap([]byte(`{"label":"dev"}`))
 				tkn.WithSanitizedToken("basjh/dskjuds/123")
 				return tkn
 			},
@@ -52,7 +51,6 @@ func Test_MarshalMetadata_with_label_struct_succeeds(t *testing.T) {
 				tkn, _ := config.NewParsedToken(config.AzTableStorePrefix, *config.NewConfig().WithTokenSeparator("://"))
 				tkn.WithKeyPath("d88")
 				tkn.WithMetadata("someother=dev")
-				tkn.WithMetadataMap([]byte(`{"someother":"dev"}`))
 				tkn.WithSanitizedToken("basjh/dskjuds/123")
 				return tkn
 			},
@@ -93,7 +91,6 @@ func Test_MarshalMetadata_with_label_struct_succeeds(t *testing.T) {
 				tkn, _ := config.NewParsedToken(config.AzTableStorePrefix, *config.NewConfig().WithTokenSeparator("://"))
 				tkn.WithKeyPath("d88")
 				tkn.WithMetadata("someother=dev")
-				tkn.WithMetadataMap([]byte(`{"someother":"dev"}`))
 				tkn.WithSanitizedToken("basjh/dskjuds/123]asdas=bar]")
 				return tkn
 			},
@@ -109,7 +106,11 @@ func Test_MarshalMetadata_with_label_struct_succeeds(t *testing.T) {
 				t.Errorf(testutils.TestPhraseWithContext, "Unable to parse token", nil, config.ParsedTokenConfig{})
 			}
 
-			if err := json.Unmarshal(got.MetadataMap(), inputTyp); err != nil {
+			mm, err := got.MetadataMap()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(mm, inputTyp); err != nil {
 				t.Fatal(err)
 			}
 
@@ -150,9 +151,12 @@ func Test_TokenParser_config(t *testing.T) {
 			got.WithSanitizedToken(tt.rawToken)
 			got.WithKeyPath(tt.keyPath)
 			got.WithMetadata(tt.metadataStr)
-			got.WithMetadataMap(tt.metadataMap)
 
-			if err := json.Unmarshal(got.MetadataMap(), conf); err != nil {
+			mm, err := got.MetadataMap()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(mm, conf); err != nil {
 				t.Fatal(err)
 			}
 

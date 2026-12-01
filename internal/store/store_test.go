@@ -33,7 +33,7 @@ func Test_Store(t *testing.T) {
 
 	t.Run("succeds with metadata", func(t *testing.T) {
 		token.WithSanitizedToken("/my/token")
-		token.WithMetadataMap([]byte(`{"version":"123"}`))
+		token.WithMetadata("version=123")
 		got, err := s.GetValue(token)
 		assertStoreResp(t, got, `/my/token->{"version":"123"}`, err, nil)
 
