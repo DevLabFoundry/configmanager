@@ -134,6 +134,11 @@ func Test_Parse_should_fail_on_metadata(t *testing.T) {
 			`AWSSECRETS:///foo[]`,
 			parser.ErrMetadataEmpty,
 		},
+		"when no metadata has been supplied - with multiple lines": {
+			`		AWSSECRETS:///a[version=AWSPREVIOUS
+next=AWSSECRETS:///b[version=AWSCURRENT]`,
+			parser.ErrNoEndTagFound,
+		},
 	}
 	for name, tt := range ttests {
 		t.Run(name, func(t *testing.T) {

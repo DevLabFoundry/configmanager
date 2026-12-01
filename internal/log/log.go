@@ -74,5 +74,5 @@ func (l *Logger) Output() io.Writer {
 }
 
 func (l *Logger) Level() string {
-	return l.leveler.String()
+	return l.leveler.Level().String()
 }

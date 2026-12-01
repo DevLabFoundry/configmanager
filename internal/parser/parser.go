@@ -255,11 +255,13 @@ func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) err
 			p.nextToken()
 			break
 		}
+		if p.peekTokenIs(token.BEGIN_CONFIGMANAGER_TOKEN) {
+			// consuming next token
+			// no end for metadata specified before the next token begins
+			return fmt.Errorf("%w, metadata string has no closing", ErrNoEndTagFound)
+		}
 		metadata.WriteString(p.currentToken.Literal)
 		p.nextToken()
-	}
-	if metadata.Len() == 0 {
-		return fmt.Errorf("%w, metadata brackets must include at least one set of key=value pairs", ErrMetadataEmpty)
 	}
 
 	configManagerToken.WithMetadata(metadata.String())
