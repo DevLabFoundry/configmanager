@@ -1,7 +1,6 @@
 package parser_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -200,8 +199,8 @@ func Test_Parse_should_pass_with_metadata_end_tag(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if bytes.Compare(mm, tt.metdataMapSlice) != 0 {
-				t.Errorf("unexpected metadata\n got: %v, wanted: %v", parsed[0].ParsedToken.Metadata(), tt.metdataStr)
+			if string(mm) != string(tt.metdataMapSlice) {
+				t.Errorf("unexpected metadatamap\n got: %v, wanted: %v", string(mm), string(tt.metdataMapSlice))
 			}
 		})
 	}
