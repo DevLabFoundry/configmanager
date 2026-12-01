@@ -163,14 +163,17 @@ type ParsedTokenConfig struct {
 	// cofig values
 	keySeparator, tokenSeparator string
 	// tokenb parts
-	metadataStr    string
-	keysPath       string
-	sanitizedToken string
+	metadataStr      string
+	metadataMapSlice []byte
+	keysPath         string
+	sanitizedToken   string
 }
 
 // NewParsedToken initialises a *ParsedTokenConfig
 func NewParsedToken(prefix ImplementationPrefix, config GenVarsConfig) (*ParsedTokenConfig, error) {
-	tokenConf := &ParsedTokenConfig{}
+	tokenConf := &ParsedTokenConfig{
+		metadataMapSlice: []byte(`{}`),
+	}
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
@@ -190,6 +193,10 @@ func (ptc *ParsedTokenConfig) WithMetadata(md string) {
 	ptc.metadataStr = md
 }
 
+func (ptc *ParsedTokenConfig) WithMetadataMap(md []byte) {
+	ptc.metadataMapSlice = md
+}
+
 func (ptc *ParsedTokenConfig) WithSanitizedToken(v string) {
 	ptc.sanitizedToken = v
 }
@@ -197,7 +204,7 @@ func (ptc *ParsedTokenConfig) WithSanitizedToken(v string) {
 func (t *ParsedTokenConfig) ParseMetadata(metadataTyp any) error {
 	// empty map will be parsed as `{}` still resulting in a valid json
 	// and successful unmarshalling but default value pointer struct
-	if err := json.Unmarshal([]byte(t.metadataStr), metadataTyp); err != nil {
+	if err := json.Unmarshal([]byte(t.metadataMapSlice), metadataTyp); err != nil {
 		// It would very hard to test this since
 		// we are forcing the key and value to be strings
 		// return non-filled pointer
@@ -246,6 +253,10 @@ func (t *ParsedTokenConfig) LookupKeys() string {
 
 func (t *ParsedTokenConfig) Metadata() string {
 	return t.metadataStr
+}
+
+func (t *ParsedTokenConfig) MetadataMap() []byte {
+	return t.metadataMapSlice
 }
 
 func (t *ParsedTokenConfig) Prefix() ImplementationPrefix {

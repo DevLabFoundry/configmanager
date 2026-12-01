@@ -1,6 +1,8 @@
 package parser_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -152,21 +154,25 @@ func Test_Parse_should_fail_on_metadata(t *testing.T) {
 
 func Test_Parse_should_pass_with_metadata_end_tag(t *testing.T) {
 	ttests := map[string]struct {
-		input      string
-		metdataStr string
+		input           string
+		metdataStr      string
+		metdataMapSlice []byte
 	}{
 		"without keysPath": {
 			`AWSSECRETS:///foo[version=1.2.3]`,
-			`{"version":"1.2.3"}`,
+			`version=1.2.3`,
+			[]byte(`{"version":"1.2.3"}`),
 		},
 		"without keysPath in the middle of content": {
 			`AWSSECRETS:///foo[version=1.2.3]
 		`,
-			`{"version":"1.2.3"}`,
+			`version=1.2.3`,
+			[]byte(`{"version":"1.2.3"}`),
 		},
 		"with keysPath": {
 			`AWSSECRETS:///foo|path.one[version=1.2.3,role=arn::::/foo/bar*]`,
-			`{"role":"arn::::/foo/bar*","version":"1.2.3"}`,
+			`version=1.2.3,role=arn::::/foo/bar*`,
+			[]byte(`{"role":"arn::::/foo/bar*","version":"1.2.3"}`),
 		},
 	}
 	for name, tt := range ttests {
@@ -185,51 +191,12 @@ func Test_Parse_should_pass_with_metadata_end_tag(t *testing.T) {
 			if parsed[0].ParsedToken.Metadata() != tt.metdataStr {
 				t.Errorf("unexpected metadata\n got: %v, wanted: %v", parsed[0].ParsedToken.Metadata(), tt.metdataStr)
 			}
+			if bytes.Compare(parsed[0].ParsedToken.MetadataMap(), tt.metdataMapSlice) != 0 {
+				t.Errorf("unexpected metadata\n got: %v, wanted: %v", parsed[0].ParsedToken.Metadata(), tt.metdataStr)
+			}
 		})
 	}
 }
-
-// func Test_Parse_ParseMetadata(t *testing.T) {
-
-// 	ttests := map[string]struct {
-// 		input string
-// 		typ   *store.SecretsMgrConfig
-// 	}{
-// 		"without keysPath": {
-// 			`AWSSECRETS:///foo[version=1.2.3]`,
-// 			&store.SecretsMgrConfig{},
-// 		},
-// 		"with keysPath": {
-// 			`AWSSECRETS:///foo|path.one[version=1.2.3]`,
-// 			&store.SecretsMgrConfig{},
-// 		},
-// 		"nestled in text": {
-// 			`someQ=AWSPARAMSTR:///path/queryparam|p1[version=1.2.3]&anotherQ`,
-// 			&store.SecretsMgrConfig{},
-// 		},
-// 	}
-// 	for name, tt := range ttests {
-// 		t.Run(name, func(t *testing.T) {
-// 			lexerSource.Input = tt.input
-// 			cfg := config.NewConfig()
-// 			l := lexer.New(lexerSource, *cfg)
-// 			p := parser.New(l, cfg).WithLogger(log.New(os.Stderr))
-// 			parsed, errs := p.Parse()
-// 			if len(errs) > 0 {
-// 				t.Fatalf("%v", errs)
-// 			}
-
-// 			for _, p := range parsed {
-// 				if err := p.ParsedToken.ParseMetadata(tt.typ); err != nil {
-// 					t.Fatal(err)
-// 				}
-// 				if tt.typ.Version != "1.2.3" {
-// 					t.Errorf("got %v wanted 1.2.3", tt.typ.Version)
-// 				}
-// 			}
-// 		})
-// 	}
-// }
 
 func Test_Parse_Path_Keys_WithParsedMetadata(t *testing.T) {
 	type version struct {
@@ -275,7 +242,7 @@ func Test_Parse_Path_Keys_WithParsedMetadata(t *testing.T) {
 				if p.ParsedToken.LookupKeys() != tt.wantKeyPath {
 					t.Errorf("got %s want %s", p.ParsedToken.LookupKeys(), tt.wantKeyPath)
 				}
-				if err := p.ParsedToken.ParseMetadata(tt.typ); err != nil {
+				if err := json.Unmarshal(p.ParsedToken.MetadataMap(), tt.typ); err != nil {
 					t.Fatal(err)
 				}
 				if tt.typ.Version != "1.2.3" {

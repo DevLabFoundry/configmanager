@@ -122,7 +122,7 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 	p.nextToken()
 
 	// built as part of the below parser
-	sanitizedToken := ""
+	sanitizedToken := strings.Builder{}
 
 	// stop on end of file
 	for !p.peekTokenIs(token.EOF) {
@@ -140,14 +140,14 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 		// when next token is another token
 		// i.e. the tokens are adjacent
 		if p.peekTokenIs(token.BEGIN_CONFIGMANAGER_TOKEN) {
-			sanitizedToken += p.currentToken.Literal
+			sanitizedToken.WriteString(p.currentToken.Literal)
 			stmt.EndToken = p.currentToken
 			break
 		}
 
 		// reached the end of token
 		if p.peekTokenIsEnd() {
-			sanitizedToken += p.currentToken.Literal
+			sanitizedToken.WriteString(p.currentToken.Literal)
 			stmt.EndToken = p.currentToken
 			break
 		}
@@ -161,7 +161,7 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 		// keyLookup and Metadata are optional - is always specified in that order
 		if p.currentTokenIs(token.CONFIGMANAGER_TOKEN_KEY_PATH_SEPARATOR) {
 			if err := p.buildKeyPathSeparator(configManagerToken); err != nil {
-				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken, currentToken.Line, currentToken.Column, err))
+				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken.String(), currentToken.Line, currentToken.Column, err))
 				return nil
 			}
 			// keyPath would have built the keyPath and metadata if any
@@ -172,26 +172,26 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 		// check metadata there can be a metadata bracket `[key=val,k1=v2]`
 		if p.currentTokenIs(token.BEGIN_META_CONFIGMANAGER_TOKEN) {
 			if err := p.buildMetadata(configManagerToken); err != nil {
-				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken, currentToken.Line, currentToken.Column, err))
+				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken.String(), currentToken.Line, currentToken.Column, err))
 				return nil
 			}
 			break
 		}
 
-		sanitizedToken += p.currentToken.Literal
+		sanitizedToken.WriteString(p.currentToken.Literal)
 
 		// when the next token is EOF
 		// we want set the current token
 		// else it would be lost once the parser is advanced below
 		p.nextToken()
 		if p.peekTokenIs(token.EOF) {
-			sanitizedToken += p.currentToken.Literal
+			sanitizedToken.WriteString(p.currentToken.Literal)
 			stmt.EndToken = p.currentToken
 			break
 		}
 	}
 
-	configManagerToken.WithSanitizedToken(sanitizedToken)
+	configManagerToken.WithSanitizedToken(sanitizedToken.String())
 	stmt.ParsedToken = *configManagerToken
 
 	return stmt
@@ -250,10 +250,6 @@ func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) err
 	}
 	p.nextToken()
 	for !p.peekTokenIs(token.EOF) {
-		// if p.peekTokenIsEnd() {
-		// 	// next token is an end of token but no closing `]` found
-		// 	return fmt.Errorf("%w, metadata (%s) string has no closing", ErrNoEndTagFound, metadata)
-		// }
 		if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
 			metadata.WriteString(p.currentToken.Literal)
 			found = true
@@ -266,6 +262,8 @@ func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) err
 	if metadata.Len() == 0 {
 		return fmt.Errorf("%w, metadata brackets must include at least one set of key=value pairs", ErrMetadataEmpty)
 	}
+
+	configManagerToken.WithMetadata(metadata.String())
 
 	// metadata pairs are expected to be in the form key=value, separated by commas
 	mp := strings.SplitSeq(metadata.String(), `,`)
@@ -289,7 +287,7 @@ func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) err
 		return fmt.Errorf("%w, unable to marshal metadata to JSON", ErrMetadataEmpty)
 	}
 
-	configManagerToken.WithMetadata(string(b))
+	configManagerToken.WithMetadataMap(b)
 
 	if !found {
 		// hit the end of file and no end tag found
@@ -297,67 +295,3 @@ func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) err
 	}
 	return nil
 }
-
-// // buildMetadata adds metadata to the ParsedTokenConfig
-// //
-// // the providers expect the metadata to be a JSON like string
-// // we build it from key=value pairs
-// func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) error {
-// 	metadata := []string{}
-// 	// metadata.WriteString(`{`)
-// 	// metadata.WriteString(`"`)
-
-// 	found := false
-// 	if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
-// 		return fmt.Errorf("%w, metadata brackets must include at least one set of key=value pairs", ErrMetadataEmpty)
-// 	}
-// 	p.nextToken()
-
-// 	// key, val := strings.Builder{}, strings.Builder{}
-
-// 	for !p.peekTokenIs(token.EOF) {
-// 		if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
-// 			val.WriteString(p.currentToken.Literal)
-// 			metadata = append(metadata, val.String())
-// 			found = true
-// 			// read next token for downstream parsing
-// 			p.nextToken()
-// 			break
-// 		}
-// 		if p.currentToken.Type == token.EQUALS {
-// 			p.nextToken()
-// 			continue
-// 		}
-// 		if p.currentToken.Type == token.COMMA {
-// 			p.nextToken()
-// 			continue
-// 		}
-// 		metadata = append(metadata, p.currentToken.Literal)
-// 		p.nextToken()
-// 	}
-
-// 	// metadata.WriteString("}")
-// 	if len(metadata)%2 != 0 {
-// 		return fmt.Errorf("%w, metadata string has an odd number of elements", ErrMetadataEmpty)
-// 	}
-
-// 	mo := map[string]any{}
-
-// 	for i := 0; i < len(metadata); i += 2 {
-// 		mo[metadata[i]] = metadata[i+1]
-// 	}
-
-// 	b, err := json.Marshal(mo)
-// 	if err != nil {
-// 		return fmt.Errorf("%w, unable to marshal metadata to JSON", ErrMetadataEmpty)
-// 	}
-
-// 	configManagerToken.WithMetadata(string(b))
-
-// 	if !found {
-// 		// hit the end of file and no end tag found
-// 		return fmt.Errorf("%w, metadata string has no closing", ErrNoEndTagFound)
-// 	}
-
-// 	return nil
-// }

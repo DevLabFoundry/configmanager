@@ -72,7 +72,7 @@ func (p *Plugin) WithTokenStore(ts tokenstore.TokenStore) {
 
 func (p *Plugin) GetValue(token *config.ParsedTokenConfig) (string, error) {
 	p.logger.Debug(fmt.Sprintf("retrieving value for token: %v", token.StoreToken()))
-	result, err := p.tokenStore.Value(token.StoreToken(), []byte(token.Metadata()))
+	result, err := p.tokenStore.Value(token.StoreToken(), token.MetadataMap())
 	if err != nil {
 		return "", fmt.Errorf("%w - (%s), %v", ErrRetrieveFailed, token.String(), err)
 	}
