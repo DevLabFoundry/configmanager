@@ -227,7 +227,7 @@ func Test_Parse_Path_Keys_WithParsedMetadata(t *testing.T) {
 			"/foo", "path.one",
 		},
 		"nestled in text": {
-			`someQ=AWSPARAMSTR:///path/queryparam|p1[version=1.2.3]&anotherQ`,
+			`someQ=AWSSECRETS:///path/queryparam|p1[version=1.2.3]&anotherQ`,
 			&version{},
 			"/path/queryparam", "p1",
 		},
@@ -243,24 +243,20 @@ func Test_Parse_Path_Keys_WithParsedMetadata(t *testing.T) {
 				t.Fatalf("%v", errs)
 			}
 
-			for _, p := range parsed {
-				if p.ParsedToken.StoreToken() != tt.wantSanitizedPath {
-					t.Errorf("got %s want %s", p.ParsedToken.StoreToken(), tt.wantSanitizedPath)
-				}
-				if p.ParsedToken.LookupKeys() != tt.wantKeyPath {
-					t.Errorf("got %s want %s", p.ParsedToken.LookupKeys(), tt.wantKeyPath)
-				}
-				mm, err := p.ParsedToken.MetadataMap()
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := json.Unmarshal(mm, tt.typ); err != nil {
-					t.Fatal(err)
-				}
+			if !testHelperParsedBlock(t, parsed[0], config.SecretMgrPrefix, tt.wantSanitizedPath, tt.wantKeyPath) {
+				t.Fatalf("parsed block did not match expected values")
+			}
 
-				if tt.typ.Version != "1.2.3" {
-					t.Errorf("got %v wanted 1.2.3", tt.typ.Version)
-				}
+			mm, err := parsed[0].ParsedToken.MetadataMap()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(mm, tt.typ); err != nil {
+				t.Fatal(err)
+			}
+
+			if tt.typ.Version != "1.2.3" {
+				t.Errorf("got %v wanted 1.2.3", tt.typ.Version)
 			}
 		})
 	}
