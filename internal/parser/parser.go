@@ -3,6 +3,7 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"os"
 
@@ -120,7 +121,7 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 	p.nextToken()
 
 	// built as part of the below parser
-	sanitizedToken := ""
+	sanitizedToken := strings.Builder{}
 
 	// stop on end of file
 	for !p.peekTokenIs(token.EOF) {
@@ -138,14 +139,14 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 		// when next token is another token
 		// i.e. the tokens are adjacent
 		if p.peekTokenIs(token.BEGIN_CONFIGMANAGER_TOKEN) {
-			sanitizedToken += p.currentToken.Literal
+			sanitizedToken.WriteString(p.currentToken.Literal)
 			stmt.EndToken = p.currentToken
 			break
 		}
 
 		// reached the end of token
 		if p.peekTokenIsEnd() {
-			sanitizedToken += p.currentToken.Literal
+			sanitizedToken.WriteString(p.currentToken.Literal)
 			stmt.EndToken = p.currentToken
 			break
 		}
@@ -159,7 +160,7 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 		// keyLookup and Metadata are optional - is always specified in that order
 		if p.currentTokenIs(token.CONFIGMANAGER_TOKEN_KEY_PATH_SEPARATOR) {
 			if err := p.buildKeyPathSeparator(configManagerToken); err != nil {
-				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken, currentToken.Line, currentToken.Column, err))
+				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken.String(), currentToken.Line, currentToken.Column, err))
 				return nil
 			}
 			// keyPath would have built the keyPath and metadata if any
@@ -170,26 +171,26 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 		// check metadata there can be a metadata bracket `[key=val,k1=v2]`
 		if p.currentTokenIs(token.BEGIN_META_CONFIGMANAGER_TOKEN) {
 			if err := p.buildMetadata(configManagerToken); err != nil {
-				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken, currentToken.Line, currentToken.Column, err))
+				p.errors = append(p.errors, wrapErr(configManagerToken, sanitizedToken.String(), currentToken.Line, currentToken.Column, err))
 				return nil
 			}
 			break
 		}
 
-		sanitizedToken += p.currentToken.Literal
+		sanitizedToken.WriteString(p.currentToken.Literal)
 
 		// when the next token is EOF
 		// we want set the current token
 		// else it would be lost once the parser is advanced below
 		p.nextToken()
 		if p.peekTokenIs(token.EOF) {
-			sanitizedToken += p.currentToken.Literal
+			sanitizedToken.WriteString(p.currentToken.Literal)
 			stmt.EndToken = p.currentToken
 			break
 		}
 	}
 
-	configManagerToken.WithSanitizedToken(sanitizedToken)
+	configManagerToken.WithSanitizedToken(sanitizedToken.String())
 	stmt.ParsedToken = *configManagerToken
 
 	return stmt
@@ -199,7 +200,7 @@ func (p *Parser) buildConfigManagerTokenFromBlocks(configManagerToken *config.Pa
 func (p *Parser) buildKeyPathSeparator(configManagerToken *config.ParsedTokenConfig) error {
 	// advance to next token i.e. post the path separator
 	p.nextToken()
-	keyPath := ""
+	keyPath := strings.Builder{}
 	if p.peekTokenIs(token.EOF) {
 		// if the next token EOF we set the path as current token and exit
 		// otherwise we would never hit the below loop
@@ -209,7 +210,7 @@ func (p *Parser) buildKeyPathSeparator(configManagerToken *config.ParsedTokenCon
 	for !p.peekTokenIs(token.EOF) {
 		if p.peekTokenIs(token.BEGIN_META_CONFIGMANAGER_TOKEN) {
 			// add current token to the keysPath and move onto the metadata
-			keyPath += p.currentToken.Literal
+			keyPath.WriteString(p.currentToken.Literal)
 			p.nextToken()
 			if err := p.buildMetadata(configManagerToken); err != nil {
 				return err
@@ -218,47 +219,52 @@ func (p *Parser) buildKeyPathSeparator(configManagerToken *config.ParsedTokenCon
 		}
 		// touching another token or end of token
 		if p.peekTokenIs(token.BEGIN_CONFIGMANAGER_TOKEN) || p.peekTokenIsEnd() {
-			keyPath += p.currentToken.Literal
+			keyPath.WriteString(p.currentToken.Literal)
 			break
 		}
-		keyPath += p.currentToken.Literal
+		keyPath.WriteString(p.currentToken.Literal)
 		p.nextToken()
 		if p.peekTokenIs(token.EOF) {
 			// check if the next token is EOF once advanced
 			// if it is we want to consume current token else it will be skipped
-			keyPath += p.currentToken.Literal
+			keyPath.WriteString(p.currentToken.Literal)
 			break
 		}
 	}
-	configManagerToken.WithKeyPath(keyPath)
+	configManagerToken.WithKeyPath(keyPath.String())
 	return nil
 }
 
 var ErrMetadataEmpty = errors.New("emtpy metadata")
 
 // buildMetadata adds metadata to the ParsedTokenConfig
+//
+// the providers expect the metadata to be a JSON like string
+// we build it from key=value pairs
 func (p *Parser) buildMetadata(configManagerToken *config.ParsedTokenConfig) error {
-	metadata := ""
+	metadata := strings.Builder{}
 	found := false
 	if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
 		return fmt.Errorf("%w, metadata brackets must include at least one set of key=value pairs", ErrMetadataEmpty)
 	}
 	p.nextToken()
 	for !p.peekTokenIs(token.EOF) {
-		if p.peekTokenIsEnd() {
-			// next token is an end of token but no closing `]` found
-			return fmt.Errorf("%w, metadata (%s) string has no closing", ErrNoEndTagFound, metadata)
-		}
 		if p.peekTokenIs(token.END_META_CONFIGMANAGER_TOKEN) {
-			metadata += p.currentToken.Literal
+			metadata.WriteString(p.currentToken.Literal)
 			found = true
 			p.nextToken()
 			break
 		}
-		metadata += p.currentToken.Literal
+		if p.peekTokenIs(token.BEGIN_CONFIGMANAGER_TOKEN) {
+			// consuming next token
+			// no end for metadata specified before the next token begins
+			return fmt.Errorf("%w, metadata string has no closing", ErrNoEndTagFound)
+		}
+		metadata.WriteString(p.currentToken.Literal)
 		p.nextToken()
 	}
-	configManagerToken.WithMetadata(metadata)
+
+	configManagerToken.WithMetadata(metadata.String())
 
 	if !found {
 		// hit the end of file and no end tag found

@@ -3,7 +3,6 @@ package store_test
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 
 	"github.com/DevLabFoundry/configmanager/v3/config"
@@ -14,9 +13,7 @@ import (
 func Test_Store(t *testing.T) {
 
 	// Setup test store
-	os.Setenv(config.CONFIGMANAGER_DIR, "../../tokenstore/provider/empty")
-
-	defer os.Unsetenv(config.CONFIGMANAGER_DIR)
+	t.Setenv(config.CONFIGMANAGER_DIR, "../../tokenstore/provider/empty")
 
 	s := store.New(context.TODO())
 
@@ -31,14 +28,14 @@ func Test_Store(t *testing.T) {
 	t.Run("success no metadata", func(t *testing.T) {
 		token.WithSanitizedToken("/my/token")
 		got, err := s.GetValue(token)
-		assertStoreResp(t, got, "/my/token->", err, nil)
+		assertStoreResp(t, got, "/my/token->{}", err, nil)
 	})
 
 	t.Run("succeds with metadata", func(t *testing.T) {
 		token.WithSanitizedToken("/my/token")
-		token.WithMetadata(`[version=123]`)
+		token.WithMetadata("version=123")
 		got, err := s.GetValue(token)
-		assertStoreResp(t, got, "/my/token->[version=123]", err, nil)
+		assertStoreResp(t, got, `/my/token->{"version":"123"}`, err, nil)
 
 	})
 

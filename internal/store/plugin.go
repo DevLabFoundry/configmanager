@@ -28,13 +28,19 @@ type Plugin struct {
 
 // NewPlugin Plugin gets called once per implementation
 func NewPlugin(ctx context.Context, path string, logger log.ILogger) (*Plugin, error) {
+	cl := hclog.New(&hclog.LoggerOptions{
+		Name:   "configmanager",
+		Level:  hclog.LevelFromString(logger.Level()),
+		Output: logger.Output(),
+	})
+
 	// We're a host. Start by launching the plugin process.
 	client := plugin.NewClient(&plugin.ClientConfig{
 		HandshakeConfig:  tokenstore.Handshake,
 		Plugins:          plugin.PluginSet{"configmanager_token_store": &tokenstore.GRPCPlugin{}},
 		Cmd:              exec.Command(path),
 		AllowedProtocols: []plugin.Protocol{plugin.ProtocolGRPC},
-		Logger:           hclog.NewNullLogger(),
+		Logger:           cl,
 	})
 	// Connect via RPC
 	rpcClient, err := client.Client()
@@ -66,7 +72,11 @@ func (p *Plugin) WithTokenStore(ts tokenstore.TokenStore) {
 
 func (p *Plugin) GetValue(token *config.ParsedTokenConfig) (string, error) {
 	p.logger.Debug(fmt.Sprintf("retrieving value for token: %v", token.StoreToken()))
-	result, err := p.tokenStore.Value(token.StoreToken(), []byte(token.Metadata()))
+	mm, err := token.MetadataMap()
+	if err != nil {
+		return "", fmt.Errorf("(%s), %v", token.String(), err)
+	}
+	result, err := p.tokenStore.Value(token.StoreToken(), mm)
 	if err != nil {
 		return "", fmt.Errorf("%w - (%s), %v", ErrRetrieveFailed, token.String(), err)
 	}

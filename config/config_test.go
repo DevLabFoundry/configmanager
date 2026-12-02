@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/DevLabFoundry/configmanager/v3/config"
@@ -105,7 +106,13 @@ func Test_MarshalMetadata_with_label_struct_succeeds(t *testing.T) {
 				t.Errorf(testutils.TestPhraseWithContext, "Unable to parse token", nil, config.ParsedTokenConfig{})
 			}
 
-			got.ParseMetadata(inputTyp)
+			mm, err := got.MetadataMap()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(mm, inputTyp); err != nil {
+				t.Fatal(err)
+			}
 
 			if got.StoreToken() != tt.wantMetaStrippedToken {
 				t.Errorf(testutils.TestPhraseWithContext, "Token does not match", got.StoreToken(), tt.wantMetaStrippedToken)
@@ -124,17 +131,18 @@ func Test_TokenParser_config(t *testing.T) {
 	}
 	ttests := map[string]struct {
 		rawToken, keyPath, metadataStr string
+		metadataMap                    []byte
 		expPrefix                      config.ImplementationPrefix
 		expLookupKeys                  string
 		expStoreToken                  string // sanitised
 		expString                      string // fullToken
 		expMetadataVersion             string
 	}{
-		"bare":                              {"foo/bar", "", "", config.SecretMgrPrefix, "", "foo/bar", "AWSSECRETS://foo/bar", ""},
-		"with metadata version":             {"foo/bar", "", "version=123", config.SecretMgrPrefix, "", "foo/bar", "AWSSECRETS://foo/bar[version=123]", "123"},
-		"with keys lookup and label":        {"foo/bar", "key1.key2", "version=123", config.SecretMgrPrefix, "key1.key2", "foo/bar", "AWSSECRETS://foo/bar|key1.key2[version=123]", "123"},
-		"with keys lookup and longer token": {"foo/bar", "key1.key2]version=123]", "", config.SecretMgrPrefix, "key1.key2]version=123]", "foo/bar", "AWSSECRETS://foo/bar|key1.key2]version=123]", ""},
-		"with keys lookup but no keys":      {"foo/bar/sdf/sddd.90dsfsd", "", "version=123", config.SecretMgrPrefix, "", "foo/bar/sdf/sddd.90dsfsd", "AWSSECRETS://foo/bar/sdf/sddd.90dsfsd[version=123]", "123"},
+		"bare":                              {"foo/bar", "", "", []byte("{}"), config.SecretMgrPrefix, "", "foo/bar", "AWSSECRETS://foo/bar", ""},
+		"with metadata version":             {"foo/bar", "", "version=123", []byte(`{"version":"123"}`), config.SecretMgrPrefix, "", "foo/bar", "AWSSECRETS://foo/bar[version=123]", "123"},
+		"with keys lookup and label":        {"foo/bar", "key1.key2", "version=123", []byte(`{"version":"123"}`), config.SecretMgrPrefix, "key1.key2", "foo/bar", "AWSSECRETS://foo/bar|key1.key2[version=123]", "123"},
+		"with keys lookup and longer token": {"foo/bar", "key1.key2]version=123]", "", []byte("{}"), config.SecretMgrPrefix, "key1.key2]version=123]", "foo/bar", "AWSSECRETS://foo/bar|key1.key2]version=123]", ""},
+		"with keys lookup but no keys":      {"foo/bar/sdf/sddd.90dsfsd", "", "version=123", []byte(`{"version":"123"}`), config.SecretMgrPrefix, "", "foo/bar/sdf/sddd.90dsfsd", "AWSSECRETS://foo/bar/sdf/sddd.90dsfsd[version=123]", "123"},
 	}
 	for name, tt := range ttests {
 		t.Run(name, func(t *testing.T) {
@@ -144,7 +152,13 @@ func Test_TokenParser_config(t *testing.T) {
 			got.WithKeyPath(tt.keyPath)
 			got.WithMetadata(tt.metadataStr)
 
-			got.ParseMetadata(conf)
+			mm, err := got.MetadataMap()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(mm, conf); err != nil {
+				t.Fatal(err)
+			}
 
 			if got.LookupKeys() != tt.expLookupKeys {
 				t.Errorf(testutils.TestPhrase, got.LookupKeys(), tt.expLookupKeys)

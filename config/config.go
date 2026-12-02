@@ -47,7 +47,8 @@ const (
 )
 
 var (
-	ErrConfigValidation = errors.New("config validation failed")
+	ErrConfigValidation  = errors.New("config validation failed")
+	ErrMetadataParseFail = errors.New("failed to parse metadata")
 )
 
 // GenVarsConfig defines the input config object to be passed
@@ -164,14 +165,17 @@ type ParsedTokenConfig struct {
 	// cofig values
 	keySeparator, tokenSeparator string
 	// tokenb parts
-	metadataStr    string
-	keysPath       string
-	sanitizedToken string
+	metadataStr      string
+	metadataMapSlice []byte
+	keysPath         string
+	sanitizedToken   string
 }
 
 // NewParsedToken initialises a *ParsedTokenConfig
 func NewParsedToken(prefix ImplementationPrefix, config GenVarsConfig) (*ParsedTokenConfig, error) {
-	tokenConf := &ParsedTokenConfig{}
+	tokenConf := &ParsedTokenConfig{
+		metadataMapSlice: []byte(`{}`),
+	}
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
@@ -193,18 +197,6 @@ func (ptc *ParsedTokenConfig) WithMetadata(md string) {
 
 func (ptc *ParsedTokenConfig) WithSanitizedToken(v string) {
 	ptc.sanitizedToken = v
-}
-
-func (t *ParsedTokenConfig) ParseMetadata(metadataTyp any) error {
-	// empty map will be parsed as `{}` still resulting in a valid json
-	// and successful unmarshalling but default value pointer struct
-	if err := json.Unmarshal(fmt.Appendf(nil, "%s", t.parseMetadata()), metadataTyp); err != nil {
-		// It would very hard to test this since
-		// we are forcing the key and value to be strings
-		// return non-filled pointer
-		return err
-	}
-	return nil
 }
 
 // StoreToken returns the sanitized token without:
@@ -249,25 +241,39 @@ func (t *ParsedTokenConfig) Metadata() string {
 	return t.metadataStr
 }
 
+func (t *ParsedTokenConfig) MetadataMap() ([]byte, error) {
+	if len(t.metadataStr) == 0 {
+		return []byte(`{}`), nil
+	}
+	// metadata pairs are expected to be in the form key=value, separated by commas
+	mp := strings.SplitSeq(t.metadataStr, `,`)
+	// metadata object to hold key-value pairs
+	mo := map[string]any{}
+
+	for pair := range mp {
+
+		if !strings.Contains(pair, "=") {
+			return nil, fmt.Errorf("%w, pair '%s' is not in key=value format", ErrMetadataParseFail, pair)
+		}
+		parts := strings.SplitN(pair, "=", 2)
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("%w, pair '%s' is not in key=value format", ErrMetadataParseFail, pair)
+		}
+		mo[parts[0]] = parts[1]
+	}
+
+	b, err := json.Marshal(mo)
+	if err != nil {
+		return nil, fmt.Errorf("%w, unable to marshal metadata to JSON like string", ErrMetadataParseFail)
+	}
+
+	return b, nil
+}
+
 func (t *ParsedTokenConfig) Prefix() ImplementationPrefix {
 	return t.prefix
 }
 
 func (t *ParsedTokenConfig) TokenSeparator() string {
 	return t.tokenSeparator
-}
-
-func (t *ParsedTokenConfig) parseMetadata() string {
-	// crude json like builder from key/val tags
-	// since we are only ever dealing with a string input
-	// extracted from the token there is little chance panic would occur here
-	// WATCH THIS SPACE "¯\_(ツ)_/¯"
-	metaMap := []string{}
-	for keyVal := range strings.SplitSeq(t.metadataStr, ",") {
-		mapKeyVal := strings.Split(keyVal, "=")
-		if len(mapKeyVal) == 2 {
-			metaMap = append(metaMap, fmt.Sprintf(`"%s":"%s"`, mapKeyVal[0], mapKeyVal[1]))
-		}
-	}
-	return fmt.Sprintf(`{%s}`, strings.Join(metaMap, ","))
 }
